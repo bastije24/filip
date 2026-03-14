@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>AI Mindful Inbox</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+/* ─── DESIGN TOKENS (copied from lovable CSS vars) ─── */
+:root{
+  --bg:           hsl(248,50%,99%);
+  --card:         #fff;
+  --fg:           hsl(230,12%,15%);
+  --fg2:          hsl(215,15%,55%);
+  --fg3:          hsl(215,15%,72%);
+  --border:       hsl(214,32%,91%);
+  --muted:        hsl(240,5%,96%);
+  --primary:      hsl(220,100%,60%);
+  --primary-fg:   #fff;
+  --destructive:  hsl(0,84%,60%);
+  /* sidebar – light theme (matches original) */
+  --sb-bg:        hsl(0,0%,98%);
+  --sb-fg:        hsl(240,5%,26%);
+  --sb-fg2:       hsl(215,15%,55%);
+  --sb-border:    hsl(220,13%,91%);
+  --sb-active:    hsl(224,76%,48%);
+  --sb-hover:     hsl(240,5%,95%);
+  /* ai */
+  --ai-bg:        hsl(220,100%,97%);
+  --ai-border:    hsl(220,100%,88%);
+  --ai-text:      hsl(220,100%,40%);
+  /* badges */
+  --urgent-bg:    hsl(0,84%,95%);
+  --urgent-c:     hsl(0,84%,45%);
+  --urgent-b:     hsl(0,84%,80%);
+  --new-bg:       hsl(220,100%,95%);
+  --new-c:        hsl(220,100%,40%);
+  --new-b:        hsl(220,100%,80%);
+  --done-bg:      hsl(142,76%,95%);
+  --done-c:       hsl(142,76%,30%);
+  --radius:       .5rem;
+}
+
+body{font-family:ui-sans-serif,system-ui,sans-serif;background:var(--bg);color:var(--fg);height:100vh;display:flex;overflow:hidden;font-size:14px;line-height:1.5}
+
+/* ─── SCROLLBAR ─── */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:hsl(214,32%,82%);border-radius:99px}
+
+/* ═══════════════════════════════
+   SIDEBAR
+═══════════════════════════════ */
+#sidebar{
+  width:240px;min-width:240px;
+  background:var(--sb-bg);color:var(--sb-fg);
+  display:flex;flex-direction:column;height:100vh;
+  border-right:1px solid var(--sb-border);overflow-y:auto;flex-shrink:0;
+  box-shadow:1px 0 0 var(--sb-border);
+}
+
+/* user card */
+.sb-user{
+  display:flex;align-items:center;gap:10px;
+  padding:14px 12px;border-bottom:1px solid var(--sb-border);cursor:pointer;
+}
+.sb-user:hover{background:var(--sb-hover)}
+.sb-avatar{
+  width:36px;height:36px;border-radius:50%;
+  background:linear-gradient(135deg,hsl(183,72%,38%),hsl(165,72%,30%));
+  display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:700;color:#fff;flex-shrink:0;
+}
+.sb-user-name{font-size:13px;font-weight:600;color:var(--sb-fg)}
+.sb-user-status{font-size:11px;color:hsl(142,76%,46%);display:flex;align-items:center;gap:5px;margin-top:1px}
+.sb-user-status::before{content:'';width:6px;height:6px;border-radius:50%;background:hsl(142,76%,46%);display:block;flex-shrink:0}
+.sb-chevron{margin-left:auto;color:var(--sb-fg2);font-size:12px}
+
+/* sections */
+.sb-section{padding:14px 8px 4px}
+.sb-section-title{
+  font-size:10px;font-weight:600;color:var(--sb-fg2);
+  letter-spacing:.08em;text-transform:uppercase;
+  padding:0 6px 6px;
+}
+.sb-btn{
+  width:100%;display:flex;align-items:center;gap:9px;
+  padding:7px 8px;border-radius:var(--radius);
+  background:none;border:none;color:var(--sb-fg2);
+  font-size:13px;cursor:pointer;text-align:left;
+  transition:background .15s,color .15s;
+}
+.sb-btn:hover{background:var(--sb-hover);color:var(--sb-fg)}
+.sb-btn.active{background:var(--sb-active);color:#fff}
+.sb-btn.active .sb-badge{background:rgba(255,255,255,.2);color:#fff}
+.sb-icon{width:16px;height:16px;flex-shrink:0;opacity:.8}
+.sb-btn.active .sb-icon{opacity:1}
+.sb-label{flex:1;font-size:13px}
+.sb-badge{
+  background:hsl(220,13%,91%);color:var(--sb-fg2);
+  font-size:10px;font-weight:600;padding:1px 6px;border-radius:99px;
+}
+.sb-bottom{margin-top:auto;border-top:1px solid var(--sb-border);padding:8px}
+
+/* ═══════════════════════════════
+   MAIN CONTENT
+═══════════════════════════════ */
+#main{flex:1;display:flex;flex-direction:column;height:100vh;overflow:hidden;background:var(--bg)}
+
+/* ─── LIST VIEW ─── */
+#view-list{display:flex;flex-direction:column;height:100%;overflow:hidden}
+
+.list-header{
+  padding:20px 24px 16px;border-bottom:1px solid var(--border);
+  background:var(--card);
+}
+.list-header-top{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+.list-header-icon{
+  width:36px;height:36px;border-radius:var(--radius);
+  background:var(--muted);display:flex;align-items:center;justify-content:center;
+  color:var(--primary);
+}
+.list-header h1{font-size:20px;font-weight:700}
+.list-header p{font-size:13px;color:var(--fg2);margin-top:2px}
+
+/* stats cards */
+.stats-grid{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:12px;
+  padding:16px 24px;background:var(--bg);border-bottom:1px solid var(--border);
+}
+.stat-card{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:var(--radius);padding:12px 16px;
+  box-shadow:0 1px 2px rgba(0,0,0,.04);
+}
+.stat-value{font-size:22px;font-weight:700;line-height:1.2}
+.stat-label{font-size:12px;color:var(--fg2);margin-top:2px}
+.stat-card.total .stat-value{color:var(--primary)}
+.stat-card.unread .stat-value{color:hsl(38,92%,50%)}
+.stat-card.urgent .stat-value{color:var(--destructive)}
+.stat-card.read .stat-value{color:var(--fg2)}
+
+/* email list */
+.email-list{flex:1;overflow-y:auto;background:var(--bg)}
+.email-list-inner{padding:12px;display:flex;flex-direction:column;gap:8px}
+
+.email-card{
+  background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+  padding:14px 16px;cursor:pointer;transition:box-shadow .15s,border-color .15s;
+  display:flex;gap:12px;position:relative;
+}
+.email-card:hover{box-shadow:0 2px 8px rgba(0,0,0,.07);border-color:hsl(214,32%,82%)}
+.email-card.unread{border-left:3px solid var(--primary)}
+.email-card.urgent-card{border-left:3px solid var(--destructive)}
+
+.ec-avatar{
+  width:40px;height:40px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:700;color:#fff;flex-shrink:0;margin-top:1px;
+}
+.ec-body{flex:1;min-width:0}
+.ec-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:4px}
+.ec-subject{font-size:14px;font-weight:600;line-height:1.3;flex:1}
+.email-card:not(.unread) .ec-subject{font-weight:500;color:var(--fg2)}
+.ec-badges{display:flex;gap:4px;flex-wrap:wrap;margin-top:1px}
+.ec-right{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0}
+.ec-date{font-size:11px;color:var(--fg2);white-space:nowrap}
+.ec-from{font-size:12px;color:var(--fg2);margin-bottom:3px}
+.ec-preview{font-size:12px;color:var(--fg2);line-height:1.5;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.ec-actions{display:flex;gap:4px;align-items:center}
+.ic-btn{background:none;border:none;color:var(--fg2);cursor:pointer;padding:3px;border-radius:4px;transition:background .1s,color .1s;display:flex}
+.ic-btn:hover{background:var(--muted);color:var(--fg)}
+
+/* badges */
+.badge{display:inline-flex;align-items:center;font-size:10px;font-weight:600;padding:2px 7px;border-radius:4px;border:1px solid;letter-spacing:.02em;text-transform:uppercase}
+.badge-urgent{background:var(--urgent-bg);color:var(--urgent-c);border-color:var(--urgent-b)}
+.badge-new{background:var(--new-bg);color:var(--new-c);border-color:var(--new-b)}
+.badge-done{background:var(--done-bg);color:var(--done-c);border-color:hsl(142,76%,75%)}
+.badge-meeting{background:hsl(270,76%,95%);color:hsl(270,76%,35%);border-color:hsl(270,76%,80%)}
+.badge-invoice{background:hsl(38,92%,95%);color:hsl(38,92%,35%);border-color:hsl(38,92%,75%)}
+
+/* ─── DETAIL VIEW ─── */
+#view-detail{display:none;flex-direction:column;height:100%;overflow:hidden}
+
+.detail-topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:12px 20px;border-bottom:1px solid var(--border);
+  background:var(--card);flex-shrink:0;
+}
+.back-btn{
+  display:flex;align-items:center;gap:6px;
+  background:none;border:none;color:var(--primary);
+  font-size:13px;font-weight:500;cursor:pointer;padding:4px 8px;border-radius:var(--radius);
+  transition:background .15s;
+}
+.back-btn:hover{background:var(--muted)}
+.detail-badges{display:flex;align-items:center;gap:6px}
+
+.detail-scroll{flex:1;overflow-y:auto}
+.detail-inner{padding:24px;max-width:860px;margin:0 auto}
+
+.detail-subject{font-size:22px;font-weight:700;line-height:1.3;margin-bottom:16px}
+.sender-row{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--border);
+}
+.sender-left{display:flex;align-items:center;gap:10px}
+.sender-av{
+  width:36px;height:36px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:700;color:#fff;flex-shrink:0;
+}
+.sender-name{font-size:14px;font-weight:600}
+.sender-email{font-size:12px;color:var(--fg2)}
+.sender-time{font-size:12px;color:var(--fg2);display:flex;align-items:center;gap:5px}
+
+/* ai summary */
+.ai-box{
+  background:var(--ai-bg);border:1px solid var(--ai-border);
+  border-radius:var(--radius);padding:14px 16px;margin-bottom:20px;
+}
+.ai-box-header{
+  display:flex;align-items:center;gap:8px;margin-bottom:6px;
+  font-size:12px;font-weight:600;color:var(--ai-text);
+}
+.ai-badge{
+  background:var(--primary);color:#fff;
+  font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;
+  letter-spacing:.04em;
+}
+.ai-box p{font-size:13px;color:hsl(220,100%,30%);line-height:1.6}
+
+/* body */
+.email-body{
+  font-size:14px;color:var(--fg);line-height:1.8;
+  white-space:pre-wrap;margin-bottom:24px;
+}
+
+/* action bar */
+.action-bar{
+  display:flex;flex-wrap:wrap;gap:8px;
+  padding:14px 20px;border-top:1px solid var(--border);
+  border-bottom:1px solid var(--border);background:var(--card);flex-shrink:0;
+}
+.abtn{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:7px 14px;border-radius:var(--radius);
+  font-size:13px;font-weight:500;cursor:pointer;
+  border:1px solid var(--border);background:var(--card);color:var(--fg);
+  transition:background .15s,border-color .15s;
+}
+.abtn:hover{background:var(--muted)}
+.abtn.primary{background:hsl(230,12%,17%);border-color:hsl(230,12%,17%);color:#fff}
+.abtn.primary:hover{background:hsl(230,12%,12%)}
+.abtn.success{background:hsl(142,76%,95%);border-color:hsl(142,76%,75%);color:hsl(142,76%,30%)}
+.abtn.success:hover{background:hsl(142,76%,90%)}
+
+/* ─── AI REPLIES ─── */
+.ai-section{
+  background:var(--card);border-top:1px solid var(--border);
+  flex-shrink:0;overflow-y:auto;
+}
+.ai-section-inner{padding:20px;max-width:860px;margin:0 auto}
+.ai-section-header{
+  display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;
+}
+.ai-section-header h2{font-size:16px;font-weight:700}
+.collapse-btn{background:none;border:none;color:var(--fg2);font-size:18px;cursor:pointer;padding:2px 6px;border-radius:4px}
+.collapse-btn:hover{background:var(--muted)}
+
+.reply-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+.reply-card{
+  background:var(--muted);border:1.5px solid var(--border);
+  border-radius:var(--radius);padding:12px;cursor:pointer;
+  transition:border-color .15s,background .15s;
+}
+.reply-card:hover{border-color:var(--primary);background:var(--ai-bg)}
+.reply-card.selected{border-color:var(--primary);background:var(--ai-bg)}
+.reply-card-top{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.reply-letter{
+  width:22px;height:22px;border-radius:5px;
+  background:var(--primary);color:#fff;
+  font-size:11px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.reply-type{font-size:12px;font-weight:600;color:var(--fg)}
+.reply-text{font-size:11px;color:var(--fg2);line-height:1.5;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+
+.field-block{margin-bottom:14px}
+.field-label{font-size:12px;font-weight:500;color:var(--fg2);margin-bottom:5px;display:block}
+.field-input,.field-textarea{
+  width:100%;background:var(--muted);border:1px solid var(--border);
+  border-radius:var(--radius);color:var(--fg);font-size:13px;
+  padding:8px 12px;outline:none;font-family:inherit;transition:border-color .15s;
+}
+.field-input:focus,.field-textarea:focus{border-color:var(--primary);background:#fff}
+.field-textarea{resize:none;height:90px;line-height:1.55}
+.field-hint{font-size:11px;color:var(--fg3);margin-top:4px}
+
+.bottom-bar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding-top:14px;border-top:1px solid var(--border);margin-top:4px;
+}
+.bl{display:flex;gap:8px}
+.br{display:flex;gap:8px}
+.btn{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:7px 14px;border-radius:var(--radius);
+  font-size:12px;font-weight:500;cursor:pointer;
+  border:1px solid var(--border);background:var(--card);color:var(--fg);
+  transition:background .15s;
+}
+.btn:hover{background:var(--muted)}
+.btn.send{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.send:hover{background:hsl(220,100%,52%)}
+.btn.send:disabled{opacity:.45;cursor:default}
+.btn.ghost{background:none;border-color:transparent;color:var(--fg2)}
+.btn.ghost:hover{background:var(--muted)}
+
+/* empty state */
+.detail-empty{
+  flex:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  color:var(--fg2);gap:10px;
+}
+.detail-empty svg{opacity:.35}
+.detail-empty p{font-size:14px}
+
+/* avatar palette */
+.av0{background:linear-gradient(135deg,#3b82f6,#6366f1)}
+.av1{background:linear-gradient(135deg,#ef4444,#f97316)}
+.av2{background:linear-gradient(135deg,#22c55e,#16a34a)}
+.av3{background:linear-gradient(135deg,#a855f7,#7c3aed)}
+.av4{background:linear-gradient(135deg,#06b6d4,#0284c7)}
+.av5{background:linear-gradient(135deg,#f59e0b,#d97706)}
+.av6{background:linear-gradient(135deg,#ec4899,#db2777)}
+.av7{background:linear-gradient(135deg,#14b8a6,#0d9488)}
+.av8{background:linear-gradient(135deg,#84cc16,#65a30d)}
+.av9{background:linear-gradient(135deg,#f43f5e,#be123c)}
+
+/* ─── SVG ICONS ─── */
+.icon{width:16px;height:16px;display:inline-block;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+</style>
+</head>
+<body>
+
+<!-- ══ SIDEBAR ══ -->
+<aside id="sidebar">
+
+  <div class="sb-user" onclick="void(0)">
+    <div class="sb-avatar">MK</div>
+    <div>
+      <div class="sb-user-name">Martin Kováč</div>
+      <div class="sb-user-status">AI pripravený</div>
+    </div>
+    <span class="sb-chevron">⌄</span>
+  </div>
+
+  <div class="sb-section">
+    <div class="sb-section-title">AI Nástroje</div>
+    <button class="sb-btn" onclick="setNav(this)">
+      <svg class="icon sb-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+      <span class="sb-label">Dashboard</span>
+    </button>
+    <button class="sb-btn" onclick="setNav(this)">
+      <svg class="icon sb-icon" viewBox="0 0 24 24"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 1 7.92 7.395 7.5 7.5 0 0 1-7.5 7.605 7.5 7.5 0 0 1-.813-14.95"/><path d="m17 12-5-3-5 3 5 3z"/></svg>
+      <span class="sb-label">Summarizer</span>
+      <span class="sb-badge">3</span>
+    </button>
+    <button class="sb-btn" onclick="setNav(this)">
+      <svg class="icon sb-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <span class="sb-label">Kalendár &amp; Deadliny</span>
+      <span class="sb-badge">13</span>
+    </button>
+    <button class="sb-btn" onclick="setNav(this)">
+      <svg class="icon sb-icon" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span class="sb-label">Meetings</span>
+      <span class="sb-badge">8</span>
+    </button>
+    <button class="sb-btn" onclick="setNav(this)">
+      <svg class="icon sb-icon" viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+      <span class="sb-label">AI Tagging</span>
+    </button>
+    <button class="sb-btn" onclick="setNav(this)">
+      <svg class="icon sb-icon" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 6v6l3 3"/><path d="M16 2l2 2-2 2"/><path d="M21 7l-2-2 2-2"/></svg>
+      <span class="sb-label">AI Asistent</span>
+    </button>
+  </div>
+
+  <div class="sb-section">
+    <div class="sb-section-title">Workflow</div>
+    <button class="sb-btn" onclick="setNav(this)">
+      <svg class="icon sb-icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <span class="sb-label">Nový email</span>
+    </button>
+    <button class="sb-btn active" id="nav-inbox" onclick="setNav(this);loadFolder('inbox')">
+      <svg class="icon sb-icon" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+      <span class="sb-label">Všetky emaily</span>
+      <span class="sb-badge" id="badge-inbox">—</span>
+    </button>
+    <button class="sb-btn" onclick="setNav(this)">
+      <svg class="icon sb-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <span class="sb-label">Send Later</span>
+      <span class="sb-badge">2</span>
+    </button>
+    <button class="sb-btn" onclick="setNav(this)">
+      <svg class="icon sb-icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+      <span class="sb-label">Rozpísané</span>
+      <span class="sb-badge">4</span>
+    </button>
+    <button class="sb-btn" onclick="setNav(this);loadFolder('archive')">
+      <svg class="icon sb-icon" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+      <span class="sb-label">Archív</span>
+    </button>
+  </div>
+
+  <div class="sb-bottom">
+    <button class="sb-btn" onclick="setNav(this);loadFolder('trash')">
+      <svg class="icon sb-icon" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+      <span class="sb-label">Kôš</span>
+      <span class="sb-badge">0</span>
+    </button>
+    <button class="sb-btn" onclick="setNav(this)">
+      <svg class="icon sb-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span class="sb-label">Nastavenia</span>
+    </button>
+  </div>
+</aside>
+
+<!-- ══ MAIN ══ -->
+<main id="main">
+
+  <!-- LIST VIEW -->
+  <div id="view-list">
+    <div class="list-header">
+      <div class="list-header-top">
+        <div class="list-header-icon">
+          <svg class="icon" style="width:20px;height:20px;color:var(--primary)" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+        </div>
+        <h1 id="list-title">Všetky emaily</h1>
+      </div>
+      <p>Kliknite na email pre detail s AI asistentom</p>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card total">
+        <div class="stat-value" id="s-total">—</div>
+        <div class="stat-label">Celkom emailov</div>
+      </div>
+      <div class="stat-card unread">
+        <div class="stat-value" id="s-unread">—</div>
+        <div class="stat-label">Neprečítané</div>
+      </div>
+      <div class="stat-card urgent">
+        <div class="stat-value" id="s-urgent">—</div>
+        <div class="stat-label">Urgentné</div>
+      </div>
+      <div class="stat-card read">
+        <div class="stat-value" id="s-read">—</div>
+        <div class="stat-label">Prečítané</div>
+      </div>
+    </div>
+
+    <div class="email-list">
+      <div class="email-list-inner" id="email-list">
+        <div style="text-align:center;padding:40px;color:var(--fg2)">Načítavam emaily…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DETAIL VIEW -->
+  <div id="view-detail">
+
+    <div class="detail-topbar">
+      <button class="back-btn" onclick="showList()">
+        <svg class="icon" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+        Späť na zoznam
+      </button>
+      <div class="detail-badges" id="detail-badges"></div>
+      <button class="ic-btn" onclick="archiveEmail()" title="Archivovať">
+        <svg class="icon" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+      </button>
+    </div>
+
+    <div class="detail-scroll">
+      <div class="detail-inner">
+        <h1 class="detail-subject" id="detail-subject"></h1>
+        <div class="sender-row">
+          <div class="sender-left">
+            <div class="sender-av" id="detail-av"></div>
+            <div>
+              <div class="sender-name" id="detail-sender-name"></div>
+              <div class="sender-email" id="detail-sender-email"></div>
+            </div>
+          </div>
+          <div class="sender-time">
+            <svg class="icon" style="width:14px;height:14px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span id="detail-time"></span>
+          </div>
+        </div>
+
+        <div class="ai-box">
+          <div class="ai-box-header">
+            <span class="ai-badge">AI</span>
+            AI Súhrn:
+          </div>
+          <p id="detail-ai"></p>
+        </div>
+
+        <div class="email-body" id="detail-body"></div>
+      </div>
+    </div>
+
+    <div class="action-bar">
+      <button class="abtn primary" onclick="prepareReply('reply')">
+        <svg class="icon" viewBox="0 0 24 24"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>
+        Odpovedať
+      </button>
+      <button class="abtn" onclick="prepareReply('reply-all')">
+        <svg class="icon" viewBox="0 0 24 24"><polyline points="7 17 2 12 7 7"/><polyline points="13 17 8 12 13 7"/><path d="M22 18v-2a4 4 0 0 0-4-4H8"/></svg>
+        Odpovedať všetkým
+      </button>
+      <button class="abtn" onclick="prepareReply('forward')">
+        <svg class="icon" viewBox="0 0 24 24"><polyline points="15 17 20 12 15 7"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/></svg>
+        Preposlať
+      </button>
+      <button class="abtn success" id="done-btn" onclick="toggleDone()">
+        <svg class="icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+        <span id="done-label">Označiť ako hotové</span>
+      </button>
+    </div>
+
+    <div class="ai-section">
+      <div class="ai-section-inner">
+        <div class="ai-section-header">
+          <h2>AI Odpovede</h2>
+          <button class="collapse-btn">−</button>
+        </div>
+
+        <div class="reply-grid" id="reply-grid"></div>
+
+        <div class="field-block">
+          <label class="field-label">Kontext pre AI odpovede</label>
+          <input class="field-input" id="ai-context" placeholder="Napríklad: 'už nie je k dispozícii', 'termín sa posunul'…"/>
+          <p class="field-hint">Napíšte informáciu a všetky 4 odpovede sa automaticky prehodia</p>
+        </div>
+
+        <div class="field-block">
+          <label class="field-label">Finálna odpoveď</label>
+          <textarea class="field-textarea" id="final-reply" placeholder="Tu sa zobrazí finálna odpoveď na odoslanie…"></textarea>
+        </div>
+
+        <div class="field-block">
+          <label class="field-label">Prílohy</label>
+          <button class="btn">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            Pridať
+          </button>
+        </div>
+
+        <button class="btn" style="width:100%;justify-content:center;margin-bottom:14px">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          Navrhnúť stretnutie
+        </button>
+
+        <div class="bottom-bar">
+          <div class="bl">
+            <button class="btn">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 1 7.92 7.395 7.5 7.5 0 0 1-7.5 7.605 7.5 7.5 0 0 1-.813-14.95"/></svg>
+              Vylepšiť AI
+            </button>
+            <button class="btn">
+              <svg class="icon" viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+              Kontrola gramatiky
+            </button>
+          </div>
+          <div class="br">
+            <button class="btn ghost" onclick="clearReply()">Zrušiť</button>
+            <button class="btn send" id="send-btn" disabled onclick="sendReply()">
+              <svg class="icon" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              Odoslať
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /view-detail -->
+</main>
+
+<script>
+const AVCOLORS = ['av0','av1','av2','av3','av4','av5','av6','av7','av8','av9'];
+function avCol(id){ return AVCOLORS[((id||1)-1)%10]; }
+
+const AI_REPLIES = [
+  { letter:'A', type:'Rýchla odpoveď',
+    text:'Dobrý deň,\n\náno potvrzujem – vybavím to včas. Všetko je na dobrej ceste.\n\nS pozdravom,\nMartin' },
+  { letter:'B', type:'Detailná odpoveď',
+    text:'Dobrý deň,\n\nďakujem za správu. Situácia je nasledovná: veci sú z 90% hotové a finálne kroky prebiehajú podľa plánu. Budem Vás informovať o ďalšom postupe.\n\nS pozdravom, Martin' },
+  { letter:'C', type:'Profesionálna odpoveď',
+    text:'Vážený/á,\n\nberiem na vedomie Váš email a potvrzujem dodržanie stanoveného termínu. Záležitosť bude vybavená v plnom rozsahu.\n\nS úctou,\nMartin Kováč' },
+  { letter:'D', type:'Osobná odpoveď',
+    text:'Ahoj,\n\nrozumiem situácii a určite sa o to postarám! Ozvem sa hneď ako budem mať viac info.\n\nMartin' },
+];
+
+let allEmails = [];
+let selectedId = null;
+let currentEmail = null;
+let currentFolder = 'inbox';
+
+async function api(path, opts){
+  const r = await fetch(path, opts);
+  return r.json();
+}
+
+async function loadStats(){
+  const s = await api('/api/stats');
+  document.getElementById('s-total').textContent  = s.total;
+  document.getElementById('s-unread').textContent = s.unread;
+  document.getElementById('s-urgent').textContent = s.urgent;
+  document.getElementById('s-read').textContent   = s.total - s.unread;
+  document.getElementById('badge-inbox').textContent = s.total;
+}
+
+async function loadFolder(folder){
+  currentFolder = folder;
+  document.getElementById('list-title').textContent =
+    folder === 'inbox'   ? 'Všetky emaily' :
+    folder === 'archive' ? 'Archív' :
+    folder === 'trash'   ? 'Kôš' : folder;
+  await loadEmails();
+  showList();
+}
+
+async function loadEmails(){
+  allEmails = await api('/api/emails?folder='+currentFolder);
+  renderList();
+  loadStats();
+}
+
+function renderList(){
+  const el = document.getElementById('email-list');
+  if(!allEmails.length){
+    el.innerHTML='<div style="text-align:center;padding:40px;color:var(--fg2)">Žiadne emaily</div>';
+    return;
+  }
+  el.innerHTML = allEmails.map(e => {
+    const av = avCol(e.id);
+    const tags = [];
+    if(e.is_urgent) tags.push('<span class="badge badge-urgent">URGENT</span>');
+    if(!e.is_read)  tags.push('<span class="badge badge-new">Nové</span>');
+    if(e.is_done)   tags.push('<span class="badge badge-done">Hotové</span>');
+    if(e.tag==='meeting') tags.push('<span class="badge badge-meeting">Stretnutie</span>');
+    if(e.tag==='invoice') tags.push('<span class="badge badge-invoice">Faktúra</span>');
+
+    const cls = ['email-card'];
+    if(!e.is_read) cls.push('unread');
+    else if(e.is_urgent) cls.push('urgent-card');
+
+    const dateShort = e.received_at.replace(/ o .*/,'').replace('januára','01.').replace('februára','02.').trim();
+
+    return `<div class="${cls.join(' ')}" onclick="openEmail(${e.id})" id="card-${e.id}">
+      <div class="ec-avatar ${av}">${e.sender_initials}</div>
+      <div class="ec-body">
+        <div class="ec-top">
+          <div>
+            <div class="ec-subject">${e.subject}</div>
+            <div class="ec-badges">${tags.join('')}</div>
+          </div>
+          <div class="ec-right">
+            <span class="ec-date">${e.received_at.includes('januára') ? e.received_at.replace('januára 2024 o','').replace('januára 2024','').trim().split(' ')[0]+' 01.' : dateShort}</span>
+            <div class="ec-actions">
+              <button class="ic-btn" title="Hviezda" onclick="event.stopPropagation()">
+                <svg class="icon" style="width:14px;height:14px" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              </button>
+              <button class="ic-btn" title="Menu" onclick="event.stopPropagation()">
+                <svg class="icon" style="width:14px;height:14px" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="ec-from">Od: ${e.sender_name}</div>
+        <div class="ec-preview">${e.body.substring(0,160).replace(/\n/g,' ')}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function openEmail(id){
+  selectedId = id;
+  const email = await api('/api/emails/'+id);
+  currentEmail = email;
+
+  if(!email.is_read){
+    await api('/api/emails/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({is_read:true})});
+    const i = allEmails.findIndex(e=>e.id===id);
+    if(i>-1) allEmails[i].is_read=true;
+  }
+
+  // badges
+  const badges = [];
+  if(email.is_urgent) badges.push('<span class="badge badge-urgent">URGENT</span>');
+  if(!email.is_read)  badges.push('<span class="badge badge-new">Neprečítané</span>');
+  document.getElementById('detail-badges').innerHTML = badges.join('');
+
+  document.getElementById('detail-subject').textContent = email.subject;
+
+  const av = document.getElementById('detail-av');
+  av.textContent = email.sender_initials;
+  av.className = 'sender-av '+avCol(email.id);
+
+  document.getElementById('detail-sender-name').textContent = email.sender_name;
+  document.getElementById('detail-sender-email').textContent = '<'+email.sender_email+'>';
+  document.getElementById('detail-time').textContent = email.received_at;
+  document.getElementById('detail-ai').textContent = email.ai_summary || '—';
+  document.getElementById('detail-body').textContent = email.body;
+
+  // done
+  const doneLabel = document.getElementById('done-label');
+  doneLabel.textContent = email.is_done ? 'Hotové ✓' : 'Označiť ako hotové';
+
+  // AI replies
+  document.getElementById('reply-grid').innerHTML = AI_REPLIES.map((r,i)=>`
+    <div class="reply-card" id="rc-${i}" onclick="selectReply(${i})">
+      <div class="reply-card-top">
+        <div class="reply-letter">${r.letter}</div>
+        <span class="reply-type">${r.type}</span>
+      </div>
+      <div class="reply-text">${r.text}</div>
+    </div>
+  `).join('');
+
+  document.getElementById('final-reply').value = '';
+  document.getElementById('ai-context').value = '';
+  document.getElementById('send-btn').disabled = true;
+
+  showDetail();
+  renderList();
+  loadStats();
+}
+
+function selectReply(idx){
+  document.querySelectorAll('.reply-card').forEach((c,i)=>c.classList.toggle('selected',i===idx));
+  document.getElementById('final-reply').value = AI_REPLIES[idx].text;
+  document.getElementById('send-btn').disabled = false;
+}
+
+function prepareReply(type){
+  if(!currentEmail) return;
+  const pre = type==='forward' ? `\n\n---------- Preposlané ----------\nOd: ${currentEmail.sender_name}\n\n${currentEmail.body}` : '';
+  document.getElementById('final-reply').value = pre;
+  document.getElementById('send-btn').disabled = false;
+  document.getElementById('final-reply').focus();
+}
+
+async function toggleDone(){
+  if(!currentEmail) return;
+  currentEmail.is_done = !currentEmail.is_done;
+  await api('/api/emails/'+currentEmail.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({is_done:currentEmail.is_done})});
+  const i = allEmails.findIndex(e=>e.id===currentEmail.id);
+  if(i>-1) allEmails[i].is_done = currentEmail.is_done;
+  document.getElementById('done-label').textContent = currentEmail.is_done ? 'Hotové ✓' : 'Označiť ako hotové';
+  renderList();
+  loadStats();
+}
+
+async function archiveEmail(){
+  if(!currentEmail) return;
+  await api('/api/emails/'+currentEmail.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({folder:'archive'})});
+  allEmails = allEmails.filter(e=>e.id!==currentEmail.id);
+  currentEmail = null; selectedId = null;
+  renderList();
+  loadStats();
+  showList();
+}
+
+function clearReply(){
+  document.getElementById('final-reply').value='';
+  document.getElementById('ai-context').value='';
+  document.getElementById('send-btn').disabled=true;
+  document.querySelectorAll('.reply-card').forEach(c=>c.classList.remove('selected'));
+}
+
+function sendReply(){
+  const txt = document.getElementById('final-reply').value.trim();
+  if(!txt||!currentEmail) return;
+  alert('Email odoslaný na: '+currentEmail.sender_email);
+  clearReply();
+}
+
+function showList(){
+  document.getElementById('view-list').style.display='flex';
+  document.getElementById('view-detail').style.display='none';
+}
+
+function showDetail(){
+  document.getElementById('view-list').style.display='none';
+  document.getElementById('view-detail').style.display='flex';
+}
+
+function setNav(btn){
+  document.querySelectorAll('.sb-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+document.getElementById('final-reply').addEventListener('input',function(){
+  document.getElementById('send-btn').disabled = !this.value.trim();
+});
+
+// boot
+loadEmails();
+</script>
+</body>
+</html>
